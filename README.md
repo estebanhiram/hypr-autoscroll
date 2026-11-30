@@ -428,6 +428,19 @@ hyprpm update
 hyprpm add https://github.com/estebanhiram/hypr-autoscroll
 ```
 
+If Hyprland shows `[hypr-autoscroll] Hyprland/header version mismatch`, or
+reports `plugin.hypr_autoscroll` keys as unknown right after an update, hyprpm
+built the plugin with stale headers. This happens when a distribution rebuilds
+the same Hyprland release against newer libraries: hyprpm only compares the
+Hyprland commit, so it keeps its old headers. Force a refresh:
+
+```bash
+hyprpm update -f
+```
+
+The Omarchy setup script detects this by comparing `hyprctl version -j`'s
+`abiHash` with hyprpm's cached headers, and runs the refresh for you.
+
 If `hyprpm update` fails or the error remains, use the manual installation
 method above. `hyprpm purge-cache` is also available, but it removes the cache
 and build state for every `hyprpm` plugin.

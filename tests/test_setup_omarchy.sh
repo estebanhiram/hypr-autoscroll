@@ -75,6 +75,10 @@ printf 'hyprctl %s\n' "$*" >>"${MOCK_LOG}"
 case "${1:-}" in
     reload) printf 'ok\n' ;;
     configerrors) ;;
+    version)
+        [[ -e "${MOCK_STATE}/abi" ]] || exit 2
+        printf '{"abiHash": "%s"}\n' "$(cat "${MOCK_STATE}/abi")"
+        ;;
     binds)
         if [[ -e "${MOCK_STATE}/binds.json" ]]; then
             cat "${MOCK_STATE}/binds.json"
@@ -147,6 +151,7 @@ run_setup() {
         MOCK_LOG="$MOCK_LOG" \
         MOCK_STATE="$MOCK_STATE" \
         MOCK_OMARCHY_VERSION="${MOCK_OMARCHY_VERSION:-4.0.2-1}" \
+        HYPR_AUTOSCROLL_HYPRPM_CACHE="${TEST_ROOT}/hyprpm-cache" \
         bash "$PROJECT_ROOT/scripts/setup-omarchy.sh" "$@"
 }
 
@@ -225,6 +230,40 @@ grep -Fq 'local autoscroll_shortcut = "SUPER + SHIFT + mouse:274"' "$module" ||
     fail "old SUPER + A default was not moved to the new default"
 grep -Fq 'Super + Shift + middle click (was Super + A)' "$MOCK_LOG" ||
     fail "shortcut change notification was not sent"
+
+# Stale hyprpm headers (same Hyprland commit, older libraries) are refreshed.
+headers_dir="${TEST_ROOT}/hyprpm-cache/${USER:-$(id -un)}/headersRoot/include/hyprland/src"
+mkdir -p "$headers_dir"
+write_headers() {
+    cat >"$headers_dir/version.h" <<EOF
+#pragma once
+#define GIT_COMMIT_HASH    "abc123"
+#define AQUAMARINE_VERSION "$1"
+#define AQUAMARINE_VERSION_MAJOR 0
+#define HYPRUTILS_VERSION    "0.14.2"
+#define HYPRGRAPHICS_VERSION "0.5.1"
+#define HYPRCURSOR_VERSION   "0.1.13"
+#define HYPRLANG_VERSION     "0.6.8"
+EOF
+}
+printf 'abc123_aq_0.15_hu_0.14_hg_0.5_hc_0.1_hlg_0.6' >"$MOCK_STATE/abi"
+
+write_headers "0.14.0"
+: >"$MOCK_LOG"
+run_setup >/dev/null
+grep -Fxq 'hyprpm update -f' "$MOCK_LOG" ||
+    fail "stale hyprpm headers were not refreshed"
+! grep -Fxq 'hyprpm update' "$MOCK_LOG" ||
+    fail "plugin was rebuilt twice after a header refresh"
+
+write_headers "0.15.1"
+: >"$MOCK_LOG"
+run_setup >/dev/null
+! grep -Fq 'hyprpm update -f' "$MOCK_LOG" ||
+    fail "up-to-date hyprpm headers were refreshed"
+grep -Fxq 'hyprpm update' "$MOCK_LOG" ||
+    fail "installed plugin was not updated"
+rm -f "$MOCK_STATE/abi"
 
 cat >"$MOCK_STATE/binds.json" <<'EOF'
 [

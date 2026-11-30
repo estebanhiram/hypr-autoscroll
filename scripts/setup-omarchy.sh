@@ -17,6 +17,7 @@ readonly PREVIOUS_DEFAULT_SHORTCUT="SUPER + A"
 readonly BINDING_DESCRIPTION="Toggle middle-button autoscroll"
 readonly STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/hypr-autoscroll"
 readonly NOTICE_MARKER="${STATE_DIR}/shortcut-notice-shown"
+readonly HYPRPM_CACHE_ROOT="${HYPR_AUTOSCROLL_HYPRPM_CACHE:-/var/cache/hyprpm}"
 
 shortcut=""
 shortcut_requested=false
@@ -225,8 +226,58 @@ validate_hyprland() {
     errors="$(hyprctl configerrors)"
     if [[ -n "${errors//[[:space:]]/}" ]]; then
         printf '%s\n' "$errors" >&2
+        if grep -Fq 'plugin.hypr_autoscroll' <<<"$errors"; then
+            fail "the plugin did not load; run 'hyprpm update -f' to rebuild it against your Hyprland, then run the setup again"
+        fi
         fail "Hyprland reported configuration errors"
     fi
+}
+
+# The ABI string a plugin built with hyprpm's cached headers would report, in
+# the same form as `hyprctl version -j`'s abiHash (Hyprland's
+# __hyprland_api_get_client_hash: commit plus major.minor of each library).
+cached_headers_abi_hash() {
+    local version_header="${HYPRPM_CACHE_ROOT}/${USER:-$(id -un)}/headersRoot/include/hyprland/src/version.h"
+    [[ -r "$version_header" ]] || return 1
+
+    awk '
+        function strip_patch(v) {
+            gsub(/"/, "", v)
+            if (index(v, ".") > 0) sub(/\.[^.]*$/, "", v)
+            return v
+        }
+        $1 == "#define" && $2 == "GIT_COMMIT_HASH"      { commit = $3; gsub(/"/, "", commit) }
+        $1 == "#define" && $2 == "AQUAMARINE_VERSION"   { aq = strip_patch($3) }
+        $1 == "#define" && $2 == "HYPRUTILS_VERSION"    { hu = strip_patch($3) }
+        $1 == "#define" && $2 == "HYPRGRAPHICS_VERSION" { hg = strip_patch($3) }
+        $1 == "#define" && $2 == "HYPRCURSOR_VERSION"   { hc = strip_patch($3) }
+        $1 == "#define" && $2 == "HYPRLANG_VERSION"     { hlg = strip_patch($3) }
+        END {
+            if (commit == "" || aq == "" || hu == "") exit 1
+            printf "%s_aq_%s_hu_%s_hg_%s_hc_%s_hlg_%s\n", commit, aq, hu, hg, hc, hlg
+        }
+    ' "$version_header"
+}
+
+# hyprpm only compares the Hyprland commit before reusing its cached headers.
+# When a distribution rebuilds the same Hyprland release against newer
+# libraries, the headers go stale and every plugin hyprpm builds is refused
+# with "Hyprland/header version mismatch". Refresh them when that happened.
+headers_refreshed=false
+refresh_stale_headers() {
+    local running_hash cached_hash
+    running_hash="$(hyprctl version -j 2>/dev/null | jq -r '.abiHash // empty' 2>/dev/null || true)"
+    [[ -n "$running_hash" ]] || return 0
+    cached_hash="$(cached_headers_abi_hash)" || return 0
+    [[ "$cached_hash" != "$running_hash" ]] || return 0
+
+    printf "hyprpm's cached Hyprland headers are out of date (%s, running %s); refreshing them.\n" \
+        "$cached_hash" "$running_hash"
+    if ! hyprpm update -f; then
+        hyprpm reload >/dev/null 2>&1 || true
+        fail "hyprpm could not refresh its Hyprland headers; run 'hyprpm update -f' and retry"
+    fi
+    headers_refreshed=true
 }
 
 repository_is_installed() {
@@ -314,6 +365,8 @@ for candidate in "${CONFIG_ROOT}"/*.lua; do
     fi
 done
 
+refresh_stale_headers
+
 list_output="$(hyprpm list 2>/dev/null || true)"
 if ! repository_is_installed "$list_output"; then
     if ! hyprpm add "$REPOSITORY_URL"; then
@@ -321,7 +374,8 @@ if ! repository_is_installed "$list_output"; then
     fi
     hyprpm enable "$PLUGIN_NAME"
 else
-    if ! hyprpm update; then
+    # A forced header refresh already rebuilt the installed plugin.
+    if [[ "$headers_refreshed" == false ]] && ! hyprpm update; then
         hyprpm reload >/dev/null 2>&1 || true
         fail "hyprpm could not update the installed plugin; fix its cache permissions and retry"
     fi
