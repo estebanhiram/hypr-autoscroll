@@ -75,8 +75,20 @@ printf 'hyprctl %s\n' "$*" >>"${MOCK_LOG}"
 case "${1:-}" in
     reload) printf 'ok\n' ;;
     configerrors) ;;
+    binds)
+        if [[ -e "${MOCK_STATE}/binds.json" ]]; then
+            cat "${MOCK_STATE}/binds.json"
+        else
+            printf '[]\n'
+        fi
+        ;;
     *) exit 2 ;;
 esac
+EOF
+
+cat >"$MOCK_BIN/notify-send" <<'EOF'
+#!/usr/bin/env bash
+printf 'notify-send %s\n' "$*" >>"${MOCK_LOG}"
 EOF
 
 cat >"$MOCK_BIN/omarchy" <<'EOF'
@@ -127,10 +139,10 @@ case "${1:-}" in
 esac
 EOF
 
-chmod +x "$MOCK_BIN/hyprpm" "$MOCK_BIN/hyprctl" "$MOCK_BIN/omarchy"
+chmod +x "$MOCK_BIN/hyprpm" "$MOCK_BIN/hyprctl" "$MOCK_BIN/omarchy" "$MOCK_BIN/notify-send"
 
 run_setup() {
-    env HOME="$TEST_HOME" \
+    env -u XDG_STATE_HOME HOME="$TEST_HOME" \
         PATH="${MOCK_BIN}:${PATH}" \
         MOCK_LOG="$MOCK_LOG" \
         MOCK_STATE="$MOCK_STATE" \
@@ -200,6 +212,37 @@ grep -Fq 'local autoscroll_shortcut = "SUPER + ALT + S"' "$module" ||
 [[ "$(grep -Fc 'omarchy plugin update ' "$MOCK_LOG")" -eq 1 ]] ||
     fail "rerun did not update the installed shell plugin"
 
+run_setup
+
+grep -Fq 'local autoscroll_shortcut = "SUPER + ALT + S"' "$module" ||
+    fail "rerun without --shortcut replaced a custom shortcut"
+
+sed -i 's/^local autoscroll_shortcut = .*/local autoscroll_shortcut = "SUPER + A"/' "$module"
+: >"$MOCK_LOG"
+run_setup
+
+grep -Fq 'local autoscroll_shortcut = "SUPER + SHIFT + mouse:274"' "$module" ||
+    fail "old SUPER + A default was not moved to the new default"
+grep -Fq 'Super + Shift + middle click (was Super + A)' "$MOCK_LOG" ||
+    fail "shortcut change notification was not sent"
+
+cat >"$MOCK_STATE/binds.json" <<'EOF'
+[
+  {"modmask": 65, "key": "mouse:274", "submap": "", "description": "Toggle middle-button autoscroll"},
+  {"modmask": 65, "key": "Q", "submap": "", "description": "Calculator"}
+]
+EOF
+
+run_setup >/dev/null ||
+    fail "the plugin's own binding was reported as a conflict"
+
+if run_setup --shortcut "SUPER + SHIFT + Q" 2>/dev/null; then
+    fail "a shortcut used by another binding was accepted"
+fi
+grep -Fq 'local autoscroll_shortcut = "SUPER + SHIFT + mouse:274"' "$module" ||
+    fail "rejected shortcut changed the module"
+rm -f "$MOCK_STATE/binds.json"
+
 run_setup --uninstall
 
 [[ ! -e "$module" ]] || fail "managed module was not removed"
@@ -208,6 +251,16 @@ run_setup --uninstall
     fail "module require was not removed"
 [[ ! -e "$MOCK_STATE/installed" ]] || fail "hyprpm repository was not removed"
 [[ ! -e "$MOCK_STATE/shell-installed" ]] || fail "Quattro shell widget was not removed"
+
+run_setup --uninstall
+
+: >"$MOCK_LOG"
+run_setup
+
+grep -Fq 'local autoscroll_shortcut = "SUPER + SHIFT + mouse:274"' "$module" ||
+    fail "fresh install did not use the new default shortcut"
+grep -Fq 'Hypr Autoscroll is installed' "$MOCK_LOG" ||
+    fail "install notification was not sent"
 
 run_setup --uninstall
 

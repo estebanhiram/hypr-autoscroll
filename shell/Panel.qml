@@ -13,6 +13,8 @@ Panel {
   readonly property string icon: "󰍽"
   readonly property string sensitivityScript: Quickshell.env("HOME")
     + "/.config/omarchy/plugins/" + moduleName + "/scripts/set-sensitivity.sh"
+  readonly property string shortcutNoticeScript: Quickshell.env("HOME")
+    + "/.config/omarchy/plugins/" + moduleName + "/scripts/shortcut-notice.sh"
 
   property bool pluginAvailable: false
   property bool pluginEnabled: false
@@ -85,7 +87,10 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  Component.onCompleted: refresh()
+  Component.onCompleted: {
+    refresh()
+    shortcutNoticeProc.running = true
+  }
 
   onOpenedChanged: {
     if (opened) {
@@ -100,6 +105,12 @@ Panel {
     running: true
     repeat: true
     onTriggered: root.refresh()
+  }
+
+  // Tells people still on the old SUPER + A toggle about the new default, once.
+  Process {
+    id: shortcutNoticeProc
+    command: ["bash", root.shortcutNoticeScript]
   }
 
   Process {

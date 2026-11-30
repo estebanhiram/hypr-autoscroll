@@ -12,8 +12,14 @@ readonly MODULE_CONFIG="${CONFIG_ROOT}/autoscroll.lua"
 readonly SENSITIVITY_CONFIG="${CONFIG_ROOT}/autoscroll-sensitivity"
 readonly SENSITIVITY_MARKER="# Managed by hypr-autoscroll"
 readonly REQUIRE_LINE='require("hypr.autoscroll")'
+readonly DEFAULT_SHORTCUT="SUPER + SHIFT + mouse:274"
+readonly PREVIOUS_DEFAULT_SHORTCUT="SUPER + A"
+readonly BINDING_DESCRIPTION="Toggle middle-button autoscroll"
+readonly STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/hypr-autoscroll"
+readonly NOTICE_MARKER="${STATE_DIR}/shortcut-notice-shown"
 
-shortcut="SUPER + A"
+shortcut=""
+shortcut_requested=false
 uninstall=false
 temporary_file=""
 
@@ -28,12 +34,16 @@ trap cleanup EXIT
 usage() {
     cat <<'EOF'
 Usage:
-  setup-omarchy.sh [--shortcut "SUPER + A"]
+  setup-omarchy.sh [--shortcut "SUPER + SHIFT + mouse:274"]
   setup-omarchy.sh --uninstall
 
 Installs and configures hypr-autoscroll for Omarchy Quattro (version 4 or
 newer). Running the setup again updates the managed configuration without
 duplicating it.
+
+The default toggle is SUPER + SHIFT + middle click (mouse:274). Running the
+setup again keeps a shortcut you chose earlier, and moves the old SUPER + A
+default to the new one.
 EOF
 }
 
@@ -42,11 +52,63 @@ fail() {
     exit 1
 }
 
+# "SUPER + SHIFT + mouse:274" -> "Super + Shift + middle click"
+describe_shortcut() {
+    local part result=""
+    local -a parts
+    IFS='+' read -ra parts <<<"$1"
+    for part in "${parts[@]}"; do
+        part="${part#"${part%%[![:space:]]*}"}"
+        part="${part%"${part##*[![:space:]]}"}"
+        [[ -n "$part" ]] || continue
+        case "${part,,}" in
+            mouse:272) part="left click" ;;
+            mouse:273) part="right click" ;;
+            mouse:274) part="middle click" ;;
+            *) part="${part,,}" && part="${part^}" ;;
+        esac
+        result+="${result:+ + }${part}"
+    done
+    printf '%s\n' "$result"
+}
+
+notify() {
+    command -v notify-send >/dev/null 2>&1 || return 0
+    notify-send --app-name="Hypr Autoscroll" --icon=input-mouse "$1" "$2" >/dev/null 2>&1 || true
+}
+
+# Succeeds when another Hyprland binding (not ours) already uses the combination.
+shortcut_is_bound() {
+    local part mask=0 key=""
+    local -a parts
+    IFS='+' read -ra parts <<<"$1"
+    for part in "${parts[@]}"; do
+        part="${part//[[:space:]]/}"
+        [[ -n "$part" ]] || continue
+        case "${part^^}" in
+            SUPER | WIN | LOGO | MOD4 | META) mask=$((mask | 64)) ;;
+            SHIFT) mask=$((mask | 1)) ;;
+            CTRL | CONTROL) mask=$((mask | 4)) ;;
+            ALT | MOD1) mask=$((mask | 8)) ;;
+            *) key="$part" ;;
+        esac
+    done
+
+    hyprctl binds -j 2>/dev/null |
+        jq -e --argjson mask "$mask" --arg key "$key" --arg ours "$BINDING_DESCRIPTION" '
+            any(.[]; .modmask == $mask
+                and (.key | ascii_upcase) == ($key | ascii_upcase)
+                and (.submap // "") == ""
+                and (.description // "") != $ours)
+        ' >/dev/null
+}
+
 while (($# > 0)); do
     case "$1" in
         --shortcut)
             (($# >= 2)) || fail "--shortcut requires a key combination"
             shortcut="$2"
+            shortcut_requested=true
             shift 2
             ;;
         --uninstall)
@@ -199,6 +261,8 @@ if [[ "$uninstall" == true ]]; then
     fi
 
     remove_sensitivity_config
+    rm -f -- "$NOTICE_MARKER"
+    rmdir -- "$STATE_DIR" 2>/dev/null || true
 
     list_output="$(hyprpm list 2>/dev/null || true)"
     if repository_is_installed "$list_output"; then
@@ -214,13 +278,6 @@ if [[ "$uninstall" == true ]]; then
     exit 0
 fi
 
-[[ "$shortcut" != *$'\n'* && "$shortcut" != *$'\r'* ]] ||
-    fail "shortcut must be a single line"
-[[ "$shortcut" != *'"'* && "$shortcut" != *$'\\'* ]] ||
-    fail 'shortcut cannot contain quotes or backslashes'
-[[ "$shortcut" =~ ^[[:alnum:]_:+\ -]+$ ]] ||
-    fail "shortcut contains unsupported characters"
-
 if [[ -e "$MODULE_CONFIG" ]] &&
     ! grep -Fq "Managed by hypr-autoscroll" "$MODULE_CONFIG"; then
     fail "refusing to overwrite unmanaged file: ${MODULE_CONFIG}"
@@ -231,17 +288,22 @@ if [[ -f "$MODULE_CONFIG" ]]; then
     existing_shortcut="$(awk -F'"' '/^local autoscroll_shortcut = / { print $2; exit }' "$MODULE_CONFIG")"
 fi
 
-if [[ "$shortcut" != "$existing_shortcut" ]] &&
-    omarchy menu keybindings --print |
-        awk -F ' → ' -v shortcut="$shortcut" '
-            {
-                key = $1
-                sub(/[[:space:]]+$/, "", key)
-                if (key == shortcut)
-                    found = 1
-            }
-            END { exit !found }
-        '; then
+if [[ "$shortcut_requested" == false ]]; then
+    if [[ -n "$existing_shortcut" && "$existing_shortcut" != "$PREVIOUS_DEFAULT_SHORTCUT" ]]; then
+        shortcut="$existing_shortcut"
+    else
+        shortcut="$DEFAULT_SHORTCUT"
+    fi
+fi
+
+[[ "$shortcut" != *$'\n'* && "$shortcut" != *$'\r'* ]] ||
+    fail "shortcut must be a single line"
+[[ "$shortcut" != *'"'* && "$shortcut" != *$'\\'* ]] ||
+    fail 'shortcut cannot contain quotes or backslashes'
+[[ "$shortcut" =~ ^[[:alnum:]_:+\ -]+$ ]] ||
+    fail "shortcut contains unsupported characters"
+
+if shortcut_is_bound "$shortcut"; then
     fail "${shortcut} is already bound; choose another combination with --shortcut"
 fi
 
@@ -275,6 +337,11 @@ if [[ -f "$MODULE_CONFIG" ]]; then
 fi
 
 ensure_sensitivity_config
+
+# The widget's one-time "new default shortcut" notice is only for people who
+# update without running setup; setup sends its own notification below.
+mkdir -p -- "$STATE_DIR"
+touch -- "$NOTICE_MARKER"
 
 temporary_file="$(mktemp)"
 cat >"$temporary_file" <<EOF
@@ -328,4 +395,13 @@ hyprpm reload
 validate_hyprland
 install_shell_widget
 
-printf 'hypr-autoscroll is ready. Toggle shortcut: %s. Quattro bar widget added.\n' "$shortcut"
+shortcut_label="$(describe_shortcut "$shortcut")"
+if [[ -z "$existing_shortcut" ]]; then
+    notify "Hypr Autoscroll is installed" "Toggle middle-button autoscroll with ${shortcut_label}."
+elif [[ "$existing_shortcut" != "$shortcut" ]]; then
+    notify "Hypr Autoscroll shortcut changed" "Toggle middle-button autoscroll with ${shortcut_label} (was $(describe_shortcut "$existing_shortcut"))."
+else
+    notify "Hypr Autoscroll updated" "Toggle middle-button autoscroll with ${shortcut_label}."
+fi
+
+printf 'hypr-autoscroll is ready. Toggle shortcut: %s (%s). Quattro bar widget added.\n' "$shortcut_label" "$shortcut"

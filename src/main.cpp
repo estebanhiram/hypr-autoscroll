@@ -430,7 +430,8 @@ namespace {
                 }
 
                 if (config.enabled->value() && state.middleModeEnabled && event.button == activationButton &&
-                    event.state == WL_POINTER_BUTTON_STATE_PRESSED && activate()) {
+                    event.state == WL_POINTER_BUTTON_STATE_PRESSED &&
+                    !Autoscroll::hasShortcutModifier(g_pInputManager->getModsFromAllKBs()) && activate()) {
                     state.swallowedButton = event.button;
                     info.cancelled        = true;
                 }

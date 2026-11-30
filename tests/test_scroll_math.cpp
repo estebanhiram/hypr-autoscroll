@@ -54,6 +54,14 @@ int main() {
     assert(pendingPressWhileActive.cancelEvent);
     assert(!pendingPressWhileActive.clearButton);
 
+    assert(!Autoscroll::hasShortcutModifier(0));
+    assert(!Autoscroll::hasShortcutModifier(1U << 1)); // Caps Lock
+    assert(!Autoscroll::hasShortcutModifier(1U << 4)); // Num Lock
+    assert(Autoscroll::hasShortcutModifier(1U << 6));  // Super
+    assert(Autoscroll::hasShortcutModifier((1U << 6) | (1U << 0))); // Super + Shift
+    assert(Autoscroll::hasShortcutModifier(1U << 2));  // Ctrl
+    assert(Autoscroll::hasShortcutModifier(1U << 3));  // Alt
+
     const Autoscroll::ScrollCurve defaults;
     assert(near(defaults.sensitivity, 4.0));
     assert(near(defaults.acceleration, 1.075));

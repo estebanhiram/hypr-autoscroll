@@ -57,7 +57,9 @@ register an Omarchy-native shortcut, and add the bar widget with one command:
 bash <(curl -fsSL https://raw.githubusercontent.com/estebanhiram/hypr-autoscroll/main/scripts/setup-omarchy.sh)
 ```
 
-The default shortcut is `SUPER + A`. Choose another combination during setup:
+The default shortcut is `SUPER + SHIFT + middle click` (`SUPER + SHIFT + mouse:274`
+in Hyprland terms). A notification shows the shortcut when setup finishes.
+Choose another combination during setup:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/estebanhiram/hypr-autoscroll/main/scripts/setup-omarchy.sh) \
@@ -69,6 +71,12 @@ under `~/.config/hypr/`, and installs the shell widget through Omarchy's plugin
 commands. It creates backups before changing existing files, refuses
 conflicting shortcuts or unmanaged configuration, and updates an existing
 hyprpm installation when run again.
+
+Running setup again keeps a shortcut you chose earlier with `--shortcut`.
+Installs that still use the old `SUPER + A` default move to the new default,
+because `SUPER + A` clashes with Omarchy's own "Select all" binding. If you
+update only the bar widget (for example with `omarchy plugin update`), a
+one-time notification explains the new default; run setup again to switch.
 Review [`setup-omarchy.sh`](scripts/setup-omarchy.sh) before running it if
 desired.
 
@@ -174,7 +182,7 @@ The recommended setup keeps the middle button normal by default. Change
 `autoscroll_shortcut` below to choose the toggle shortcut:
 
 ```lua
-local autoscroll_shortcut = "SUPER + A"
+local autoscroll_shortcut = "SUPER + SHIFT + mouse:274" -- middle click
 
 hl.config({
   plugin = {
@@ -191,13 +199,16 @@ hl.bind(autoscroll_shortcut, hl.dsp.exec_cmd("hyprctl hypr-autoscroll toggle"), 
 
 Usage:
 
-1. Press `SUPER + A` to enable middle-button autoscroll mode.
+1. Press `SUPER + SHIFT` and middle-click to enable middle-button autoscroll mode.
 2. Middle-click a scrollable window.
 3. Move away from the activation point to scroll.
 4. Click or use the physical wheel to end the current scroll session.
-5. Press `SUPER + A` again to restore normal middle-button behavior.
+5. Press `SUPER + SHIFT` and middle-click again to restore normal middle-button
+   behavior.
 
-Hyprland displays a notification when the middle-button mode changes.
+Hyprland displays a notification when the middle-button mode changes. Middle
+clicks made while holding `SUPER`, `CTRL`, `ALT` or `SHIFT` never start a
+scroll, so they reach your shortcuts and applications as usual.
 
 ### Omarchy
 
@@ -205,7 +216,7 @@ Put the `hl.config` block in `~/.config/hypr/hyprland.lua`. Put this
 Omarchy-native binding in `~/.config/hypr/bindings.lua`:
 
 ```lua
-local autoscroll_shortcut = "SUPER + A" -- Change this to any free combination.
+local autoscroll_shortcut = "SUPER + SHIFT + mouse:274" -- Change this to any free combination.
 
 o.bind(autoscroll_shortcut, "Toggle middle-button autoscroll", "hyprctl hypr-autoscroll toggle")
 ```
@@ -219,7 +230,7 @@ managed by Omarchy and must not be edited directly.
 Choose the modifiers and key in the `bindd` line:
 
 ```ini
-bindd = SUPER, A, Toggle middle-button autoscroll, hypr-autoscroll:middle-mode, toggle
+bindd = SUPER SHIFT, mouse:274, Toggle middle-button autoscroll, hypr-autoscroll:middle-mode, toggle
 ```
 
 ## Uninstall
@@ -299,7 +310,7 @@ plugin {
     }
 }
 
-bind = SUPER, A, hypr-autoscroll:middle-mode, toggle
+bind = SUPER SHIFT, mouse:274, hypr-autoscroll:middle-mode, toggle
 ```
 
 ## Commands
