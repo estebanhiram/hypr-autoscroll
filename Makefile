@@ -32,6 +32,7 @@ test: $(TEST)
 	bash tests/test_set_sensitivity.sh
 	bash tests/test_setup_omarchy.sh
 	bash tests/test_shortcut_notice.sh
+	bash tests/test_startup.sh
 
 clean:
 	rm -f $(PLUGIN) $(TEST)

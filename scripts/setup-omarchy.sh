@@ -432,8 +432,18 @@ hl.config({
 
 o.bind(autoscroll_shortcut, "Toggle middle-button autoscroll", "hyprctl hypr-autoscroll toggle")
 
+-- Loads the plugin at login and explains how to rebuild it when a Hyprland
+-- update left it unloaded. The script ships with the bar widget.
+local autoscroll_startup = (os.getenv("HOME") or "") .. "/.config/omarchy/plugins/${SHELL_PLUGIN_ID}/scripts/startup.sh"
+
 hl.on("hyprland.start", function()
-  hl.exec_cmd("hyprpm reload && hyprctl hypr-autoscroll off && hyprctl hypr-autoscroll sensitivity " .. autoscroll_sensitivity)
+  local script = io.open(autoscroll_startup, "r")
+  if script then
+    script:close()
+    hl.exec_cmd("bash '" .. autoscroll_startup .. "' " .. autoscroll_sensitivity)
+  else
+    hl.exec_cmd("hyprpm reload && hyprctl hypr-autoscroll off && hyprctl hypr-autoscroll sensitivity " .. autoscroll_sensitivity)
+  end
 end)
 EOF
 install -m 0644 "$temporary_file" "$MODULE_CONFIG"

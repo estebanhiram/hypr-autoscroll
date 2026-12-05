@@ -80,6 +80,19 @@ one-time notification explains the new default; run setup again to switch.
 Review [`setup-omarchy.sh`](scripts/setup-omarchy.sh) before running it if
 desired.
 
+#### After Omarchy updates
+
+`omarchy update` does not rebuild hyprpm plugins. When it updates Hyprland, the
+plugin stays unloaded until you rebuild it, which needs `sudo`:
+
+```bash
+hyprpm update && hyprpm reload
+```
+
+At login, the setup's startup hook checks that the plugin actually loaded. If
+it did not, a notification says why and gives the command to run. Installs set
+up before this check existed get it the next time setup runs.
+
 #### Quattro bar widget
 
 The mouse icon is placed near the other system controls on the right side of
@@ -414,6 +427,11 @@ ctest --test-dir build-cmake --output-on-failure
   may vary slightly between toolkits.
 
 ## Troubleshooting
+
+If a "Hypr Autoscroll needs a rebuild" notification appears at login, Hyprland
+was updated and the plugin must be rebuilt for it. Run
+`hyprpm update && hyprpm reload` in a terminal; it asks for your password to
+install the new Hyprland headers.
 
 If plugin loading suddenly stopped working after a system update, check that
 `hyprpm` is still installed. Recent Hyprland packages on Arch-based systems no

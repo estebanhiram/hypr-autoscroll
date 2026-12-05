@@ -184,7 +184,11 @@ sensitivity_config="$TEST_HOME/.config/hypr/autoscroll-sensitivity"
 grep -Fq 'local autoscroll_shortcut = "SUPER + ALT + A"' "$module" ||
     fail "requested shortcut was not written"
 grep -Fq 'hl.exec_cmd("hyprpm reload && hyprctl hypr-autoscroll off && hyprctl hypr-autoscroll sensitivity " .. autoscroll_sensitivity)' "$module" ||
-    fail "startup reload and state initialization hook was not written"
+    fail "fallback startup reload and state initialization hook was not written"
+grep -Fq '/.config/omarchy/plugins/io.github.estebanhiram.hypr-autoscroll/scripts/startup.sh"' "$module" ||
+    fail "startup script path was not written"
+grep -Fq 'hl.exec_cmd("bash '"'"'" .. autoscroll_startup .. "'"'"' " .. autoscroll_sensitivity)' "$module" ||
+    fail "startup script hook was not written"
 grep -Fq 'sensitivity = autoscroll_sensitivity' "$module" ||
     fail "persisted sensitivity was not loaded"
 grep -Fq 'o.bind(autoscroll_shortcut, "Toggle middle-button autoscroll", "hyprctl hypr-autoscroll toggle")' "$module" ||
