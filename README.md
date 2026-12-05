@@ -42,8 +42,8 @@ as a package separate from `hyprland`. Install it with `omarchy pkg add hyprpm`
 or `sudo pacman -S hyprpm`; without it, the plugin cannot load and Hyprland
 reports its configuration keys as unknown.
 
-Omarchy 4.0.2 with Hyprland 0.56.2 is currently verified, along with standalone
-Hyprland 0.55.2 and 0.56.0. Other Hyprland releases may require a matching
+Omarchy 4.6.0 with Hyprland 0.57.2 is currently verified, along with Omarchy
+4.0.2 with Hyprland 0.56.2 and standalone Hyprland 0.55.2 and 0.56.0. Other Hyprland releases may require a matching
 plugin revision because Hyprland does not guarantee plugin ABI compatibility.
 
 ## Install with hyprpm
@@ -227,7 +227,9 @@ managed by Omarchy and must not be edited directly.
 
 ### Legacy Hyprland configuration
 
-Choose the modifiers and key in the `bindd` line:
+Choose the modifiers and key in the `bindd` line. Hyprland 0.57 removed plugin
+dispatchers, so on 0.57 and newer use
+`exec, hyprctl hypr-autoscroll toggle` instead of the dispatcher:
 
 ```ini
 bindd = SUPER SHIFT, mouse:274, Toggle middle-button autoscroll, hypr-autoscroll:middle-mode, toggle
@@ -343,7 +345,8 @@ resulting mode state:
 hl.plugin.hypr_autoscroll.middle_mode("toggle")
 ```
 
-Legacy dispatcher:
+Legacy dispatcher (Hyprland 0.56 and older; on 0.57 and newer use
+`hyprctl hypr-autoscroll toggle`):
 
 ```ini
 hypr-autoscroll:middle-mode, toggle
@@ -358,7 +361,7 @@ current pointer:
 hl.plugin.hypr_autoscroll.toggle("toggle")
 ```
 
-Legacy dispatcher:
+Legacy dispatcher (Hyprland 0.56 and older):
 
 ```ini
 hypr-autoscroll:toggle, toggle

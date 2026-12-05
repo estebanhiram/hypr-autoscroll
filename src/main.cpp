@@ -24,6 +24,11 @@
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 
+#if __has_include(<hyprland/src/ipc/s1/S1.hpp>)
+#define HYPR_AUTOSCROLL_SOCKET1_API 1
+#include <hyprland/src/ipc/s1/S1.hpp>
+#endif
+
 #if __has_include(<hyprland/src/pointer/PointerManager.hpp>)
 #define HYPR_AUTOSCROLL_NAMESPACED_POINTER_API 1
 #include <hyprland/src/pointer/PointerManager.hpp>
@@ -43,6 +48,17 @@ namespace {
     constexpr auto PLUGIN_NAME = "hypr-autoscroll";
 
     HANDLE         pluginHandle = nullptr;
+
+#ifdef HYPR_AUTOSCROLL_SOCKET1_API
+    // Hyprland 0.57 moved hyprctl commands into the IPC::Socket1 namespace.
+    using HyprCtlCommand                        = IPC::Socket1::SCommand;
+    using HyprCtlFormat                         = IPC::Socket1::eOutputFormat;
+    constexpr HyprCtlFormat HYPRCTL_FORMAT_JSON = IPC::Socket1::FORMAT_JSON;
+#else
+    using HyprCtlCommand                        = SHyprCtlCommand;
+    using HyprCtlFormat                         = eHyprCtlOutputFormat;
+    constexpr HyprCtlFormat HYPRCTL_FORMAT_JSON = FORMAT_JSON;
+#endif
 
     struct ConfigValues {
         SP<Config::Values::CBoolValue>  enabled;
@@ -75,7 +91,7 @@ namespace {
         CHyprSignalListener     axisListener;
         CHyprSignalListener     focusListener;
         CHyprSignalListener     configListener;
-        SP<SHyprCtlCommand>     hyprctlCommand;
+        SP<HyprCtlCommand>      hyprctlCommand;
     } state;
 
     uint32_t eventTimeMs() {
@@ -298,8 +314,8 @@ namespace {
         return {.success = false, .error = "expected one of: toggle, on, off, status"};
     }
 
-    std::string controlStatus(const eHyprCtlOutputFormat format) {
-        if (format == FORMAT_JSON) {
+    std::string controlStatus(const HyprCtlFormat format) {
+        if (format == HYPRCTL_FORMAT_JSON) {
             return std::format(
                 R"({{"available":true,"enabled":{},"middleModeEnabled":{},"active":{},"sensitivity":{:.3f}}})",
                 config.enabled->value() ? "true" : "false", state.middleModeEnabled ? "true" : "false",
@@ -311,13 +327,13 @@ namespace {
                            state.active ? "yes" : "no", state.runtimeSensitivity);
     }
 
-    std::string controlError(const eHyprCtlOutputFormat format, const std::string& error) {
-        if (format == FORMAT_JSON)
+    std::string controlError(const HyprCtlFormat format, const std::string& error) {
+        if (format == HYPRCTL_FORMAT_JSON)
             return std::format(R"({{"error":"{}"}})", error);
         return "error: " + error + "\n";
     }
 
-    std::string hyprctlAutoscroll(const eHyprCtlOutputFormat format, const std::string request) {
+    std::string hyprctlAutoscroll(const HyprCtlFormat format, const std::string request) {
         const auto control = Autoscroll::parseControlRequest(request);
 
         switch (control.action) {
@@ -331,6 +347,22 @@ namespace {
 
         return controlStatus(format);
     }
+
+#ifdef HYPR_AUTOSCROLL_SOCKET1_API
+    IPC::Socket1::SResponse hyprctlAutoscrollRequest(const IPC::Socket1::SRequest& request) {
+        return hyprctlAutoscroll(request.format, request.command);
+    }
+
+    HyprCtlCommand hyprctlCommandSpec() {
+        return {.name    = "hypr-autoscroll",
+                .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
+                .handler = hyprctlAutoscrollRequest};
+    }
+#else
+    HyprCtlCommand hyprctlCommandSpec() {
+        return {.name = "hypr-autoscroll", .exact = false, .fn = hyprctlAutoscroll};
+    }
+#endif
 
     int luaToggle(lua_State* lua) {
         const char* argument = luaL_optstring(lua, 1, "toggle");
@@ -431,7 +463,8 @@ namespace {
 
                 if (config.enabled->value() && state.middleModeEnabled && event.button == activationButton &&
                     event.state == WL_POINTER_BUTTON_STATE_PRESSED &&
-                    !Autoscroll::hasShortcutModifier(g_pInputManager->getModsFromAllKBs()) && activate()) {
+                    !Autoscroll::hasShortcutModifier(static_cast<uint32_t>(g_pInputManager->getModsFromAllKBs())) &&
+                    activate()) {
                     state.swallowedButton = event.button;
                     info.cancelled        = true;
                 }
@@ -500,16 +533,13 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     registerConfigValues();
 
-    if (!HyprlandAPI::addDispatcherV2(pluginHandle, "hypr-autoscroll:toggle", dispatchToggle)) {
-        throw std::runtime_error("hypr-autoscroll: failed to register dispatcher");
-    }
+    // Legacy dispatchers are optional: Hyprland 0.57 removed plugin dispatchers and
+    // addDispatcherV2 always fails there. The hyprctl command and Lua functions
+    // below provide the same controls.
+    HyprlandAPI::addDispatcherV2(pluginHandle, "hypr-autoscroll:toggle", dispatchToggle);
+    HyprlandAPI::addDispatcherV2(pluginHandle, "hypr-autoscroll:middle-mode", dispatchMiddleMode);
 
-    if (!HyprlandAPI::addDispatcherV2(pluginHandle, "hypr-autoscroll:middle-mode", dispatchMiddleMode)) {
-        throw std::runtime_error("hypr-autoscroll: failed to register middle-mode dispatcher");
-    }
-
-    state.hyprctlCommand = HyprlandAPI::registerHyprCtlCommand(
-        pluginHandle, {.name = "hypr-autoscroll", .exact = false, .fn = hyprctlAutoscroll});
+    state.hyprctlCommand = HyprlandAPI::registerHyprCtlCommand(pluginHandle, hyprctlCommandSpec());
     if (!state.hyprctlCommand)
         throw std::runtime_error("hypr-autoscroll: failed to register hyprctl command");
 
@@ -529,7 +559,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     registerListeners();
     HyprlandAPI::reloadConfig();
 
-    return {PLUGIN_NAME, "Windows-style middle-click autoscrolling", "hypr-autoscroll contributors", "0.3.2"};
+    return {PLUGIN_NAME, "Windows-style middle-click autoscrolling", "hypr-autoscroll contributors", "0.4.0"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
