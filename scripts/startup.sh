@@ -24,11 +24,12 @@ run_in_terminal() {
 }
 
 # Show the problem; clicking the notification or its button runs the fix.
+# The glyph is the bar widget's mouse icon (U+F037D), drawn by Omarchy's shell.
 notify_with_fix() {
     local title="$1" body="$2" command="$3" action
 
     command -v notify-send >/dev/null 2>&1 || return 0
-    action="$(notify-send --app-name="Hypr Autoscroll" --icon=input-mouse --urgency=critical \
+    action="$(notify-send --app-name="Hypr Autoscroll" --hint=string:omarchy-glyph:󰍽 --urgency=critical \
         --action=default="Rebuild now" --action=rebuild="Rebuild now" --wait \
         "$title" "${body} Click to run: ${command//&/&amp;}" 2>/dev/null)" || return 0
 

@@ -75,7 +75,7 @@ describe_shortcut() {
 
 notify() {
     command -v notify-send >/dev/null 2>&1 || return 0
-    notify-send --app-name="Hypr Autoscroll" --icon=input-mouse "$1" "$2" >/dev/null 2>&1 || true
+    notify-send --app-name="Hypr Autoscroll" --hint=string:omarchy-glyph:󰍽 "$1" "$2" >/dev/null 2>&1 || true
 }
 
 # Succeeds when another Hyprland binding (not ours) already uses the combination.

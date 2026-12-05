@@ -23,7 +23,7 @@ mkdir -p -- "$STATE_DIR"
 touch -- "$MARKER"
 
 command -v notify-send >/dev/null 2>&1 || exit 0
-notify-send --app-name="Hypr Autoscroll" --icon=input-mouse \
+notify-send --app-name="Hypr Autoscroll" --hint=string:omarchy-glyph:󰍽 \
     "Hypr Autoscroll: new default shortcut" \
     "Toggle autoscroll with Super + Shift + middle click (Super + A clashes with Omarchy's Select all). To switch, run: bash ${SETUP_SCRIPT/#"$HOME"/\~}" ||
     true
