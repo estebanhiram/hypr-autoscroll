@@ -4,16 +4,37 @@
 # plugin with hyprpm and restores its saved state. Omarchy updates do not
 # rebuild hyprpm plugins, so after a Hyprland update the plugin stays unloaded
 # until `hyprpm update` runs. That needs sudo, which a login hook cannot ask
-# for, so tell the person exactly what to run instead of failing silently.
+# for, so the notification offers to run the fix in a terminal instead.
 
 set -uo pipefail
 
 readonly PLUGIN_NAME="hypr-autoscroll"
 readonly SENSITIVITY="${1:-}"
+readonly REBUILD_COMMAND="hyprpm update && hyprpm reload"
 
-notify() {
+# Open a terminal that runs the fix, where sudo can ask for a password.
+run_in_terminal() {
+    local command="$1"
+
+    if command -v omarchy-launch-floating-terminal-with-presentation >/dev/null 2>&1; then
+        omarchy-launch-floating-terminal-with-presentation "$command"
+    elif command -v xdg-terminal-exec >/dev/null 2>&1; then
+        xdg-terminal-exec bash -c "${command}; printf '\nPress Enter to close.'; read -r"
+    fi
+}
+
+# Show the problem; clicking the notification or its button runs the fix.
+notify_with_fix() {
+    local title="$1" body="$2" command="$3" action
+
     command -v notify-send >/dev/null 2>&1 || return 0
-    notify-send --app-name="Hypr Autoscroll" --icon=input-mouse --urgency=critical "$1" "$2" >/dev/null 2>&1 || true
+    action="$(notify-send --app-name="Hypr Autoscroll" --icon=input-mouse --urgency=critical \
+        --action=default="Rebuild now" --action=rebuild="Rebuild now" --wait \
+        "$title" "${body} Click to run: ${command//&/&amp;}" 2>/dev/null)" || return 0
+
+    case "$action" in
+        default | rebuild) run_in_terminal "$command" ;;
+    esac
 }
 
 plugin_loaded() {
@@ -21,8 +42,8 @@ plugin_loaded() {
 }
 
 if ! command -v hyprpm >/dev/null 2>&1; then
-    notify "Hypr Autoscroll is not loaded" \
-        "hyprpm is not installed. In a terminal, run: omarchy pkg add hyprpm && hyprpm update && hyprpm reload"
+    notify_with_fix "Hypr Autoscroll is not loaded" "hyprpm is not installed." \
+        "omarchy pkg add hyprpm && ${REBUILD_COMMAND}"
     exit 1
 fi
 
@@ -37,10 +58,9 @@ if plugin_loaded; then
 fi
 
 if grep -Eqi 'not up-to-date|mismatch' <<<"$reload_output"; then
-    notify "Hypr Autoscroll needs a rebuild" \
-        "Hyprland was updated, so the plugin has to be rebuilt for it. In a terminal, run: hyprpm update && hyprpm reload"
+    notify_with_fix "Hypr Autoscroll needs a rebuild" \
+        "Hyprland was updated, so the plugin has to be rebuilt for it." "$REBUILD_COMMAND"
 else
-    notify "Hypr Autoscroll is not loaded" \
-        "hyprpm could not load the plugin. In a terminal, run: hyprpm update && hyprpm reload"
+    notify_with_fix "Hypr Autoscroll is not loaded" "hyprpm could not load the plugin." "$REBUILD_COMMAND"
 fi
 exit 1

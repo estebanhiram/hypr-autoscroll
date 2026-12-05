@@ -90,7 +90,8 @@ hyprpm update && hyprpm reload
 ```
 
 At login, the setup's startup hook checks that the plugin actually loaded. If
-it did not, a notification says why and gives the command to run. Installs set
+it did not, a notification says why; click it (or its "Rebuild now" button) to
+open a terminal that runs the rebuild and asks for your password. Installs set
 up before this check existed get it the next time setup runs.
 
 #### Quattro bar widget
@@ -429,9 +430,9 @@ ctest --test-dir build-cmake --output-on-failure
 ## Troubleshooting
 
 If a "Hypr Autoscroll needs a rebuild" notification appears at login, Hyprland
-was updated and the plugin must be rebuilt for it. Run
-`hyprpm update && hyprpm reload` in a terminal; it asks for your password to
-install the new Hyprland headers.
+was updated and the plugin must be rebuilt for it. Click the notification, or
+run `hyprpm update && hyprpm reload` in a terminal; it asks for your password
+to install the new Hyprland headers.
 
 If plugin loading suddenly stopped working after a system update, check that
 `hyprpm` is still installed. Recent Hyprland packages on Arch-based systems no
