@@ -1,3 +1,4 @@
+#include "arrow_cursor.hpp"
 #include "button_state.hpp"
 #include "control.hpp"
 #include "scroll_math.hpp"
@@ -32,7 +33,9 @@
 #if __has_include(<hyprland/src/pointer/PointerManager.hpp>)
 #define HYPR_AUTOSCROLL_NAMESPACED_POINTER_API 1
 #include <hyprland/src/pointer/PointerManager.hpp>
+#include <hyprland/src/pointer/cursor/CursorManager.hpp>
 #include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
+#include <hyprland/src/state/MonitorState.hpp>
 #else
 #include <hyprland/src/managers/PointerManager.hpp>
 #include <hyprland/src/managers/cursor/CursorShapeOverrideController.hpp>
@@ -44,6 +47,8 @@ extern "C" {
 }
 
 namespace {
+
+    using Autoscroll::ScrollDirection;
 
     constexpr auto PLUGIN_NAME = "hypr-autoscroll";
 
@@ -63,6 +68,7 @@ namespace {
     struct ConfigValues {
         SP<Config::Values::CBoolValue>  enabled;
         SP<Config::Values::CBoolValue>  directActivation;
+        SP<Config::Values::CBoolValue>  directionCursor;
         SP<Config::Values::CIntValue>   button;
         SP<Config::Values::CFloatValue> deadZone;
         SP<Config::Values::CFloatValue> sensitivity;
@@ -82,6 +88,7 @@ namespace {
         std::optional<uint32_t> swallowedButton;
         bool                    sentHorizontal = false;
         bool                    sentVertical   = false;
+        ScrollDirection         cursorArrow    = ScrollDirection::None;
         Vector2D                anchor;
         WP<CWLSurfaceResource>  target;
         Time::steady_tp         lastTick;
@@ -114,7 +121,41 @@ namespace {
 #endif
     }
 
+    // Swaps the image shown under the active override for an arrow pointing where the
+    // content scrolls, or back to the neutral shape for None. Hyprland 0.55 and older
+    // always show the neutral shape.
+    void showScrollDirection([[maybe_unused]] const ScrollDirection direction) {
+#ifdef HYPR_AUTOSCROLL_NAMESPACED_POINTER_API
+        if (direction == state.cursorArrow)
+            return;
+
+        state.cursorArrow = direction;
+
+        const auto& cursors = Pointer::Cursor::mgr();
+        if (direction == ScrollDirection::None) {
+            cursors->setCursorFromName("all-scroll");
+            return;
+        }
+
+        float scale = 1.0F;
+        for (const auto& monitor : State::monitorState()->monitors())
+            scale = std::max(scale, monitor->m_scale);
+
+        const int      size    = std::max(16, static_cast<int>(std::lround(cursors->getScaledSize())));
+        const Vector2D hotspot = Vector2D{size * Autoscroll::ARROW_HOTSPOT, size * Autoscroll::ARROW_HOTSPOT}.floor();
+        auto*          surface = Autoscroll::drawArrowCursor(direction, size);
+        if (cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS) {
+            cursors->setCursorBuffer(makeShared<Pointer::Cursor::CCursorBuffer>(surface, Vector2D{size, size}, hotspot),
+                                     hotspot / scale, scale);
+        }
+        cairo_surface_destroy(surface);
+#endif
+    }
+
     void unsetAutoscrollCursor() {
+        // Hyprland must not keep an image created by the plugin once it is unloaded.
+        showScrollDirection(ScrollDirection::None);
+
 #ifdef HYPR_AUTOSCROLL_NAMESPACED_POINTER_API
         Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
 #else
@@ -226,6 +267,9 @@ namespace {
             config.horizontal->value() ? Autoscroll::deltaForFrame(displacement.x, elapsed, curve) : 0.0;
         const double verticalDelta =
             config.vertical->value() ? Autoscroll::deltaForFrame(displacement.y, elapsed, curve) : 0.0;
+
+        if (config.directionCursor->value())
+            showScrollDirection(Autoscroll::directionForDelta(horizontalDelta, verticalDelta, state.cursorArrow));
 
         const bool hadActiveStream = state.sentHorizontal || state.sentVertical;
 
@@ -391,6 +435,8 @@ namespace {
                                                                          "Enable the autoscroll plugin", true);
         config.directActivation = makeShared<Config::Values::CBoolValue>(
             "plugin:hypr_autoscroll:direct_activation", "Start with middle-button autoscroll mode enabled", true);
+        config.directionCursor = makeShared<Config::Values::CBoolValue>(
+            "plugin:hypr_autoscroll:direction_cursor", "Point the cursor in the scroll direction", true);
         config.button = makeShared<Config::Values::CIntValue>(
             "plugin:hypr_autoscroll:button", "Linux input button code used to activate autoscroll", BTN_MIDDLE,
             Config::Values::SIntValueOptions{.min = BTN_LEFT, .max = 0x2ff});
@@ -420,6 +466,7 @@ namespace {
 
         HyprlandAPI::addConfigValueV2(pluginHandle, config.enabled);
         HyprlandAPI::addConfigValueV2(pluginHandle, config.directActivation);
+        HyprlandAPI::addConfigValueV2(pluginHandle, config.directionCursor);
         HyprlandAPI::addConfigValueV2(pluginHandle, config.button);
         HyprlandAPI::addConfigValueV2(pluginHandle, config.deadZone);
         HyprlandAPI::addConfigValueV2(pluginHandle, config.sensitivity);

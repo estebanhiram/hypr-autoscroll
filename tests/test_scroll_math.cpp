@@ -83,6 +83,29 @@ int main() {
     assert(near(Autoscroll::deltaForFrame(20.0, 0.5, linear), 10.0));
     assert(near(Autoscroll::deltaForFrame(20.0, 0.0, linear), 0.0));
 
+    using Autoscroll::ScrollDirection;
+    assert(Autoscroll::directionForDelta(0.0, 0.0, ScrollDirection::None) == ScrollDirection::None);
+    assert(Autoscroll::directionForDelta(0.0, -5.0, ScrollDirection::None) == ScrollDirection::Up);
+    assert(Autoscroll::directionForDelta(5.0, -5.0, ScrollDirection::None) == ScrollDirection::UpRight);
+    assert(Autoscroll::directionForDelta(5.0, 0.0, ScrollDirection::None) == ScrollDirection::Right);
+    assert(Autoscroll::directionForDelta(5.0, 5.0, ScrollDirection::None) == ScrollDirection::DownRight);
+    assert(Autoscroll::directionForDelta(0.0, 5.0, ScrollDirection::None) == ScrollDirection::Down);
+    assert(Autoscroll::directionForDelta(-0.0, 5.0, ScrollDirection::None) == ScrollDirection::Down);
+    assert(Autoscroll::directionForDelta(-5.0, 5.0, ScrollDirection::None) == ScrollDirection::DownLeft);
+    assert(Autoscroll::directionForDelta(-5.0, 0.0, ScrollDirection::None) == ScrollDirection::Left);
+    assert(Autoscroll::directionForDelta(-5.0, -5.0, ScrollDirection::None) == ScrollDirection::UpLeft);
+    assert(Autoscroll::directionForDelta(1.0, 5.0, ScrollDirection::None) == ScrollDirection::Down); // mostly down
+
+    // Just past the border between Up and UpRight (22.5 degrees) the direction sticks.
+    assert(Autoscroll::directionForDelta(0.45, -1.0, ScrollDirection::None) == ScrollDirection::UpRight);
+    assert(Autoscroll::directionForDelta(0.45, -1.0, ScrollDirection::Up) == ScrollDirection::Up);
+    assert(Autoscroll::directionForDelta(0.38, -1.0, ScrollDirection::UpRight) == ScrollDirection::UpRight);
+    assert(Autoscroll::directionForDelta(0.7, -1.0, ScrollDirection::Up) == ScrollDirection::UpRight);
+    assert(Autoscroll::directionForDelta(-0.1, -1.0, ScrollDirection::Up) == ScrollDirection::Up); // across 0
+    assert(Autoscroll::directionForDelta(-0.45, -1.0, ScrollDirection::UpLeft) == ScrollDirection::UpLeft);
+    assert(Autoscroll::directionForDelta(0.0, 5.0, ScrollDirection::Up) == ScrollDirection::Down);
+    assert(Autoscroll::directionForDelta(0.0, 0.0, ScrollDirection::Up) == ScrollDirection::None);
+
     const Autoscroll::ScrollCurve accelerated{
         .deadZone     = 0.0,
         .sensitivity  = 1.0,

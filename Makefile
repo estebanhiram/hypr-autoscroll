@@ -18,7 +18,7 @@ all: $(PLUGIN)
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(PLUGIN): src/main.cpp src/button_state.hpp src/control.hpp src/scroll_math.hpp | $(BUILD_DIR)
+$(PLUGIN): src/main.cpp src/arrow_cursor.hpp src/button_state.hpp src/control.hpp src/scroll_math.hpp | $(BUILD_DIR)
 	$(CXX) $(COMMON_FLAGS) $(PLUGIN_FLAGS) $(CXXFLAGS) $(HYPR_CFLAGS) \
 		src/main.cpp -o $(PLUGIN) $(LDFLAGS)
 
