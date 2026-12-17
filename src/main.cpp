@@ -63,6 +63,7 @@ namespace {
     struct ConfigValues {
         SP<Config::Values::CBoolValue>  enabled;
         SP<Config::Values::CBoolValue>  directActivation;
+        SP<Config::Values::CBoolValue>  hold;
         SP<Config::Values::CIntValue>   button;
         SP<Config::Values::CFloatValue> deadZone;
         SP<Config::Values::CFloatValue> sensitivity;
@@ -82,6 +83,7 @@ namespace {
         std::optional<uint32_t> swallowedButton;
         bool                    sentHorizontal = false;
         bool                    sentVertical   = false;
+        bool                    scrolled       = false;
         Vector2D                anchor;
         WP<CWLSurfaceResource>  target;
         Time::steady_tp         lastTick;
@@ -160,6 +162,29 @@ namespace {
             g_pInputManager->simulateMouseMovement();
     }
 
+    // Hold mode: the activation button was let go. If nothing scrolled, the app gets
+    // the click that was withheld on press, at the spot where it was pressed.
+    void finishHold(const uint32_t button) {
+        if (!state.active)
+            return;
+
+        const auto     target       = state.target.lock();
+        const Vector2D displacement = pointerPosition() - state.anchor;
+        const bool     click =
+            Autoscroll::isHoldClick(state.scrolled, displacement.x, displacement.y, config.deadZone->value());
+
+        deactivate(false);
+
+        if (click && target && g_pSeatManager->m_state.pointerFocus.lock() == target) {
+            g_pSeatManager->sendPointerButton(eventTimeMs(), button, WL_POINTER_BUTTON_STATE_PRESSED);
+            g_pSeatManager->sendPointerFrame();
+            g_pSeatManager->sendPointerButton(eventTimeMs(), button, WL_POINTER_BUTTON_STATE_RELEASED);
+            g_pSeatManager->sendPointerFrame();
+        }
+
+        g_pInputManager->simulateMouseMovement();
+    }
+
     bool activate() {
         if (!config.enabled->value() || state.active || g_pInputManager->isLocked() ||
             g_pInputManager->isConstrained()) {
@@ -176,6 +201,7 @@ namespace {
         state.lastTick       = Time::steadyNow();
         state.sentHorizontal = false;
         state.sentVertical   = false;
+        state.scrolled       = false;
 
         setAutoscrollCursor();
         state.timer->updateTimeout(std::chrono::milliseconds(config.frameIntervalMs->value()));
@@ -203,7 +229,8 @@ namespace {
 
         g_pSeatManager->sendPointerAxis(eventTimeMs(), axis, delta, 0, 0, WL_POINTER_AXIS_SOURCE_CONTINUOUS,
                                         WL_POINTER_AXIS_RELATIVE_DIRECTION_IDENTICAL);
-        streamActive = true;
+        streamActive   = true;
+        state.scrolled = true;
     }
 
     void onTimer(SP<CEventLoopTimer> self, void*) {
@@ -391,6 +418,8 @@ namespace {
                                                                          "Enable the autoscroll plugin", true);
         config.directActivation = makeShared<Config::Values::CBoolValue>(
             "plugin:hypr_autoscroll:direct_activation", "Start with middle-button autoscroll mode enabled", true);
+        config.hold   = makeShared<Config::Values::CBoolValue>("plugin:hypr_autoscroll:hold",
+                                                               "Scroll only while the activation button is held", false);
         config.button = makeShared<Config::Values::CIntValue>(
             "plugin:hypr_autoscroll:button", "Linux input button code used to activate autoscroll", BTN_MIDDLE,
             Config::Values::SIntValueOptions{.min = BTN_LEFT, .max = 0x2ff});
@@ -420,6 +449,7 @@ namespace {
 
         HyprlandAPI::addConfigValueV2(pluginHandle, config.enabled);
         HyprlandAPI::addConfigValueV2(pluginHandle, config.directActivation);
+        HyprlandAPI::addConfigValueV2(pluginHandle, config.hold);
         HyprlandAPI::addConfigValueV2(pluginHandle, config.button);
         HyprlandAPI::addConfigValueV2(pluginHandle, config.deadZone);
         HyprlandAPI::addConfigValueV2(pluginHandle, config.sensitivity);
@@ -444,6 +474,11 @@ namespace {
 
                 if (swallowedButtonDecision.cancelEvent) {
                     info.cancelled = true;
+
+                    // Hold mode: letting go of the button that started the scroll ends it,
+                    // or clicks if the pointer never left the dead zone.
+                    if (config.hold->value() && event.state == WL_POINTER_BUTTON_STATE_RELEASED)
+                        finishHold(event.button);
                     return;
                 }
 

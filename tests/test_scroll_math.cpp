@@ -62,6 +62,11 @@ int main() {
     assert(Autoscroll::hasShortcutModifier(1U << 2));  // Ctrl
     assert(Autoscroll::hasShortcutModifier(1U << 3));  // Alt
 
+    assert(Autoscroll::isHoldClick(false, 0.0, 0.0, 12.0));
+    assert(Autoscroll::isHoldClick(false, -12.0, 5.0, 12.0));
+    assert(!Autoscroll::isHoldClick(false, 0.0, -13.0, 12.0)); // moved away before a frame ran
+    assert(!Autoscroll::isHoldClick(true, 0.0, 0.0, 12.0));    // scrolled, then came back
+
     const Autoscroll::ScrollCurve defaults;
     assert(near(defaults.sensitivity, 4.0));
     assert(near(defaults.acceleration, 1.075));
