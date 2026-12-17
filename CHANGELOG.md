@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Directional cursor.** While scrolling, the cursor now points in the scroll
+  direction, as on Windows, and returns to the four-way shape inside the dead
+  zone. It follows your cursor size and monitor scale. Set
+  `direction_cursor = false` to keep the four-way shape. Needs Hyprland 0.56 or
+  newer.
+
 ## 0.5.0 — 2026-12-04
 
 ### Fixed

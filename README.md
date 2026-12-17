@@ -22,7 +22,8 @@ Buy me a coffee. https://donate.stripe.com/aFa6oIgw87pIbtk7FVe3e03
 - Smooth vertical and horizontal autoscrolling
 - Configurable sensitivity, acceleration, dead zone, and maximum speed
 - Fixed scroll target while the pointer moves
-- Native `all-scroll` cursor while scrolling
+- Native `all-scroll` cursor while scrolling that points in the scroll direction
+  (Hyprland 0.56 and newer)
 - Shortcut-controlled middle-button mode
 - Native Omarchy Quattro bar widget with an on/off switch and sensitivity slider
 - Normal middle-button behavior when the mode is disabled
@@ -289,6 +290,7 @@ hl.config({
     hypr_autoscroll = {
       enabled = true,
       direct_activation = false,
+      direction_cursor = true,
       button = 274,
       dead_zone = 12.0,
       sensitivity = 4.0,
@@ -306,6 +308,7 @@ hl.config({
 | --- | ---: | --- |
 | `enabled` | `true` | Enables the plugin |
 | `direct_activation` | `true` | Starts with middle-button autoscroll mode enabled |
+| `direction_cursor` | `true` | Points the cursor in the scroll direction (Hyprland 0.56 and newer) |
 | `button` | `274` | Linux input button code; `274` is `BTN_MIDDLE` |
 | `dead_zone` | `12.0` | Pointer distance before scrolling starts |
 | `sensitivity` | `4.0` | Scroll velocity multiplier |
