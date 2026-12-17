@@ -26,6 +26,7 @@ Buy me a coffee. https://donate.stripe.com/aFa6oIgw87pIbtk7FVe3e03
 - Shortcut-controlled middle-button mode
 - Native Omarchy Quattro bar widget with an on/off switch and sensitivity slider
 - Normal middle-button behavior when the mode is disabled
+- Optional hold-to-scroll that keeps quick middle clicks working
 - Automatic exit on another click or physical wheel input
 - Pointer-constrained applications such as games are ignored
 - Lua and legacy Hyprland configuration support
@@ -289,6 +290,7 @@ hl.config({
     hypr_autoscroll = {
       enabled = true,
       direct_activation = false,
+      hold = false,
       button = 274,
       dead_zone = 12.0,
       sensitivity = 4.0,
@@ -306,6 +308,7 @@ hl.config({
 | --- | ---: | --- |
 | `enabled` | `true` | Enables the plugin |
 | `direct_activation` | `true` | Starts with middle-button autoscroll mode enabled |
+| `hold` | `false` | Scrolls only while the button is held; see [Hold to scroll](#hold-to-scroll) |
 | `button` | `274` | Linux input button code; `274` is `BTN_MIDDLE` |
 | `dead_zone` | `12.0` | Pointer distance before scrolling starts |
 | `sensitivity` | `4.0` | Scroll velocity multiplier |
@@ -328,6 +331,17 @@ plugin {
 
 bind = SUPER SHIFT, mouse:274, hypr-autoscroll:middle-mode, toggle
 ```
+
+### Hold to scroll
+
+By default a middle click starts scrolling and another click stops it. Set
+`hold = true` to scroll only while the button is held: press, move away to
+scroll, and let go to stop.
+
+In this mode a click that stays inside the dead zone is passed on to the
+application, so middle-clicking links, tabs and text fields keeps working while
+autoscroll is enabled. The application receives the click when the button is
+released, because only then is it known not to be a scroll.
 
 ## Commands
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Hold to scroll.** Set `hold = true` to scroll only while the middle button
+  is held. A quick click without movement still reaches the application, so
+  links open and tabs close as usual while autoscroll is enabled. The default
+  stays click to start, click to stop.
+
 ## 0.5.0 — 2026-12-04
 
 ### Fixed

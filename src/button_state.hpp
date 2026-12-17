@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 namespace Autoscroll {
@@ -34,6 +35,12 @@ namespace Autoscroll {
     // it through instead of starting a scroll.
     inline constexpr bool hasShortcutModifier(const uint32_t modifiers) {
         return (modifiers & SHORTCUT_MODIFIER_MASK) != 0;
+    }
+
+    // Holding and releasing the button without leaving the dead zone is an ordinary
+    // click, not a scroll.
+    inline bool isHoldClick(const bool scrolled, const double dx, const double dy, const double deadZone) {
+        return !scrolled && std::abs(dx) <= deadZone && std::abs(dy) <= deadZone;
     }
 
 } // namespace Autoscroll
